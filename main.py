@@ -214,11 +214,12 @@ class AirCanvasApp:
         """Renderiza o cursor e o estado do clique na tela visual, respeitando as fronteiras de interface."""
         if cx < self.ui.color_cx - 60 and cy > self.ui.top_y2 + 20:
             radius = self.thickness if self.current_tool != "eraser" else 50
+            cursor_color = (150, 150, 150) if self.current_tool == "eraser" else self.current_color
             if not is_clicking:
-                cv2.circle(img, (cx, cy), radius, self.current_color, 2)
-                cv2.circle(img, (cx, cy), 2, self.current_color, -1)
+                cv2.circle(img, (cx, cy), radius, cursor_color, 2)
+                cv2.circle(img, (cx, cy), 2, cursor_color, -1)
             else:
-                cv2.circle(img, (cx, cy), radius, self.current_color, -1)
+                cv2.circle(img, (cx, cy), radius, cursor_color, -1)
 
     def _merge_and_render(self, img):
         """Mescla o buffer virtual com o feed da câmera da webcam, sobrepondo os polígonos dinâmicos por cima."""
