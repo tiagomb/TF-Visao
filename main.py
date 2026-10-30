@@ -35,7 +35,7 @@ class AirCanvasApp:
         self.line_start_pt = None
         
         # Histórico mantido para estabilizar o movimento do cursor
-        self.cursor_history = deque(maxlen=10)
+        self.cursor_history = deque(maxlen=5)
 
     def run(self):
         """Loop principal da aplicação que captura o vídeo, processa a interação e renderiza a interface."""
