@@ -10,7 +10,7 @@ class UIManager:
             (0, 255, 0),    # Verde
             (0, 0, 255),    # Vermelho
             (0, 255, 255),  # Amarelo
-            (255, 0, 255)   # Roxo
+            (255, 0, 255)   # Magenta
         ]
         
         # Faixa vertical (eixo Y) designada para os botões do cabeçalho
@@ -29,6 +29,10 @@ class UIManager:
             ("LINHA", "line", 770, 950, (0, 165, 255)),
             ("LIXEIRA", "trash", 970, 1150, (50, 50, 50))
         ]
+
+    def in_canvas_area(self, cx, cy):
+        """True se o ponto está na área livre de desenho (fora do cabeçalho e da paleta)."""
+        return cy > self.top_y2 + 20 and cx < self.color_cx - 60
 
     def draw_ui(self, img, current_tool, current_color):
         """Imprime a barra de navegação no topo e os círculos de cores nas laterais do frame capturado."""
@@ -49,6 +53,12 @@ class UIManager:
             cv2.circle(img, (self.color_cx, cy), 35, color, -1)
 
         return img
+
+    def draw_hint(self, img, text):
+        """Barra de dica no rodapé. (cv2.putText não suporta acentos: use texto ASCII.)"""
+        h, w = img.shape[:2]
+        cv2.rectangle(img, (0, h - 40), (w, h), (0, 0, 0), -1)
+        cv2.putText(img, text, (15, h - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
 
     def check_tool_collision(self, cx, cy):
         """Retorna o ID da ferramenta caso a posição do cursor colida com as bordas virtuais de um dos botões superiores."""
