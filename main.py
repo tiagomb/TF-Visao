@@ -11,7 +11,7 @@ from filters import OneEuroFilter
 
 
 FRAME_W, FRAME_H = 1280, 720
-PREFERRED_HAND = "Right"       # mão que controla o cursor
+PREFERRED_HAND = "Left"       # mão que controla o cursor (espelhado)
 PEN_THICKNESS = 15
 ERASER_THICKNESS = 50
 OVERLAY_ALPHA = 0.85           # opacidade dos traços sobre a câmera (0..1)
@@ -90,6 +90,7 @@ class AirCanvasApp:
                 break
 
         self.cap.release()
+        self.tracker.close()
         cv2.destroyAllWindows()
 
     def get_total_fingers(self, img):

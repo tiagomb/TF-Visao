@@ -1,6 +1,44 @@
+import math
+import os
+import time
+import urllib.request
+
 import cv2
 import mediapipe as mp
-import math
+from mediapipe.tasks.python import BaseOptions, vision
+
+# Modelo oficial do HandLandmarker (baixado automaticamente na primeira execução)
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
+             "hand_landmarker/float16/1/hand_landmarker.task")
+DEFAULT_MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hand_landmarker.task")
+
+# Topologia dos 21 landmarks da mão (pares de índices ligados por uma linha)
+HAND_CONNECTIONS = (
+    (0, 1), (1, 2), (2, 3), (3, 4),            # polegar
+    (0, 5), (5, 6), (6, 7), (7, 8),            # indicador
+    (5, 9), (9, 10), (10, 11), (11, 12),       # médio
+    (9, 13), (13, 14), (14, 15), (15, 16),     # anelar
+    (13, 17), (17, 18), (18, 19), (19, 20),    # mindinho
+    (0, 17),                                   # palma
+)
+
+
+def ensure_model(path):
+    """Garante que o arquivo do modelo existe; baixa se necessário."""
+    if os.path.exists(path):
+        return path
+    print(f"Baixando modelo do HandLandmarker para {path} ...")
+    try:
+        urllib.request.urlretrieve(MODEL_URL, path + ".part")
+        os.replace(path + ".part", path)
+    except Exception as e:
+        if os.path.exists(path + ".part"):
+            os.remove(path + ".part")
+        raise RuntimeError(
+            f"Não foi possível baixar o modelo ({e}).\n"
+            f"Baixe manualmente em:\n  {MODEL_URL}\n"
+            f"e salve como:\n  {path}") from e
+    return path
 
 
 def _dist(a, b):
@@ -17,44 +55,61 @@ class HandTracker:
     # Peso do indicador no ponto do cursor
     CURSOR_INDEX_WEIGHT = 0.7
 
-    def __init__(self, static_mode=False, max_hands=2, detection_con=0.7, track_con=0.6,
-                 model_complexity=1, preferred_hand="Right"):
-        self.mp_hands = mp.solutions.hands
-        self.hands = self.mp_hands.Hands(
-            static_image_mode=static_mode,
-            max_num_hands=max_hands,
-            model_complexity=model_complexity,
-            min_detection_confidence=detection_con,
+    def __init__(self, max_hands=2, detection_con=0.7, track_con=0.6,
+                 presence_con=0.5, preferred_hand="Right", model_path=None):
+        options = vision.HandLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=ensure_model(model_path or DEFAULT_MODEL_PATH)),
+            running_mode=vision.RunningMode.VIDEO,   # rastreia entre frames (mais rápido que IMAGE)
+            num_hands=max_hands,
+            min_hand_detection_confidence=detection_con,
+            min_hand_presence_confidence=presence_con,
             min_tracking_confidence=track_con,
         )
-        self.mp_draw = mp.solutions.drawing_utils
+        self.landmarker = vision.HandLandmarker.create_from_options(options)
         self.preferred_hand = preferred_hand
-        self.results = None
+        self.result = None
         self.pinching = False
+        self._t0 = time.perf_counter()
+        self._last_ts = -1
+
+    def close(self):
+        self.landmarker.close()
+
+    def _timestamp_ms(self):
+        """O modo VIDEO exige timestamps crescentes."""
+        ts = int((time.perf_counter() - self._t0) * 1000)
+        if ts <= self._last_ts:
+            ts = self._last_ts + 1
+        self._last_ts = ts
+        return ts
 
     def find_hands(self, img, draw=True):
         img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-        img_rgb.flags.writeable = False  # pequeno ganho de desempenho
-        self.results = self.hands.process(img_rgb)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
+        self.result = self.landmarker.detect_for_video(mp_image, self._timestamp_ms())
 
-        if draw and self.results.multi_hand_landmarks:
-            for hand_lms in self.results.multi_hand_landmarks:
-                self.mp_draw.draw_landmarks(img, hand_lms, self.mp_hands.HAND_CONNECTIONS)
+        if draw and self.result.hand_landmarks: # Com nova api, o "esqueleto" é feito manualmente
+            h, w, _ = img.shape
+            for hand in self.result.hand_landmarks:
+                pts = [(int(lm.x * w), int(lm.y * h)) for lm in hand]
+                for a, b in HAND_CONNECTIONS:
+                    cv2.line(img, pts[a], pts[b], (255, 255, 255), 2)
+                for p in pts:
+                    cv2.circle(img, p, 4, (0, 0, 255), -1)
         return img
 
     def num_hands(self):
-        if self.results and self.results.multi_hand_landmarks:
-            return len(self.results.multi_hand_landmarks)
+        if self.result and self.result.hand_landmarks:
+            return len(self.result.hand_landmarks)
         return 0
 
     def pick_hand_index(self):
         """Escolhe sempre a mesma mão para o cursor (evita o cursor 'pular' entre as duas mãos)."""
         if self.num_hands() == 0:
             return None
-        if self.results.multi_handedness:
-            for i, h in enumerate(self.results.multi_handedness):
-                if h.classification[0].label == self.preferred_hand:
-                    return i
+        for i, categories in enumerate(self.result.handedness):
+            if categories and categories[0].category_name == self.preferred_hand:
+                return i
         return 0
 
     def get_positions(self, img, hand_no=None):
@@ -65,12 +120,12 @@ class HandTracker:
             return [], "Right"
 
         hand_type = "Right"
-        if self.results.multi_handedness:
-            hand_type = self.results.multi_handedness[hand_no].classification[0].label
+        if self.result.handedness and self.result.handedness[hand_no]:
+            hand_type = self.result.handedness[hand_no][0].category_name
 
         h, w, _ = img.shape
-        my_hand = self.results.multi_hand_landmarks[hand_no]
-        lm_list = [[i, int(lm.x * w), int(lm.y * h)] for i, lm in enumerate(my_hand.landmark)]
+        my_hand = self.result.hand_landmarks[hand_no]
+        lm_list = [[i, int(lm.x * w), int(lm.y * h)] for i, lm in enumerate(my_hand)]
         return lm_list, hand_type
 
     def count_fingers(self, lm_list):
