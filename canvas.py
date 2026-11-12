@@ -6,22 +6,36 @@ from collections import deque
 
 class Canvas:
     """Superfície de desenho única (traços, linhas, polígonos consolidados e preenchimentos),
-    com histórico de desfazer."""
+    com histórico de desfazer/refazer."""
 
     def __init__(self, width=1280, height=720, max_undo=20):
         self.canvas = np.zeros((height, width, 3), np.uint8)
         # None = nenhum traço em andamento (evita o bug do sentinela (0,0))
         self.px, self.py = None, None
         self._undo = deque(maxlen=max_undo)
+        self._redo = deque(maxlen=max_undo)
 
     # ---------- histórico ----------
     def push_undo(self):
-        """Guarda um snapshot do canvas antes de uma ação destrutiva."""
+        """Guarda um snapshot do canvas antes de uma ação destrutiva.
+        Uma ação nova invalida o 'futuro': a pilha de refazer é esvaziada."""
         self._undo.append(self.canvas.copy())
+        self._redo.clear()
 
     def undo(self):
         if self._undo:
+            self._redo.append(self.canvas.copy())
             self.canvas = self._undo.pop()
+            self.reset_cursor()
+            return True
+        return False
+
+    def redo(self):
+        """Reaplica o último estado desfeito (empilha direto em _undo, sem passar por push_undo,
+        que apagaria a pilha de refazer)."""
+        if self._redo:
+            self._undo.append(self.canvas.copy())
+            self.canvas = self._redo.pop()
             self.reset_cursor()
             return True
         return False

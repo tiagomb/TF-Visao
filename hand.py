@@ -15,7 +15,7 @@ class HandTracker:
     PINCH_ON = 0.28
     PINCH_OFF = 0.35
     # Peso do indicador no ponto do cursor
-    CURSOR_INDEX_WEIGHT = 0.85
+    CURSOR_INDEX_WEIGHT = 0.7
 
     def __init__(self, static_mode=False, max_hands=2, detection_con=0.7, track_con=0.6,
                  model_complexity=1, preferred_hand="Right"):

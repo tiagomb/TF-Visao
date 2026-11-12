@@ -329,6 +329,8 @@ class AirCanvasApp:
 
     def handle_keyboard(self):
         key = cv2.waitKey(1) & 0xFF
+        if ord('A') <= key <= ord('Z'):
+            key += 32  # Caps Lock: trata maiúscula como minúscula
         if key == ord('q'):
             return True
         elif key == ord('s'):
@@ -340,6 +342,8 @@ class AirCanvasApp:
             print("Salvo em canvas.png")
         elif key == ord('z'):
             self.canvas.undo()
+        elif key == ord('y'):
+            self.canvas.redo()
         elif key == 13:   # ENTER confirma o polígono
             self.commit_polygon()
         elif key == 27:   # ESC descarta o polígono em edição
